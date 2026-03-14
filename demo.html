@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Entropic Forms — Audio → IFS</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Azeret+Mono:wght@300;400;600&family=DM+Sans:ital,wght@0,300;0,400;0,500;1,300&display=swap');
+:root{
+  --bg:#07070c; --surface:#0e0e18; --border:rgba(255,255,255,0.08);
+  --text:#e4e0f5; --muted:rgba(228,224,245,0.4); --faint:rgba(228,224,245,0.12);
+  --H:#c084fc; --LZ:#4ade80; --FD:#fb923c; --accent:#818cf8;
+  --mono:'Azeret Mono',monospace; --sans:'DM Sans',sans-serif;
+  --step-w: 540px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:var(--sans);min-height:100vh;
+  display:flex;flex-direction:column;align-items:center;padding:48px 24px 80px;}
+
+/* ── TITLE ── */
+.title{text-align:center;margin-bottom:52px}
+.title h1{font-family:var(--mono);font-size:20px;font-weight:400;letter-spacing:.12em;margin-bottom:8px}
+.title h1 em{color:var(--H);font-style:normal}
+.title p{font-size:13px;color:var(--muted);line-height:1.7;max-width:420px;margin:0 auto}
+
+/* ── STEP CONTAINER ── */
+.steps{display:flex;flex-direction:column;align-items:center;gap:0;width:100%;max-width:var(--step-w)}
+
+/* ── CONNECTOR ── */
+.connector{
+  width:1px;height:32px;
+  background:linear-gradient(to bottom,var(--border),var(--accent));
+  opacity:0;transition:opacity .5s;
+  flex-shrink:0;
+}
+.connector.visible{opacity:1}
+
+/* ── STEP CARD ── */
+.step{
+  width:100%;border:1px solid var(--border);border-radius:10px;
+  background:var(--surface);overflow:hidden;
+  opacity:0;transform:translateY(12px);
+  transition:opacity .5s ease, transform .5s ease, border-color .3s;
+  pointer-events:none;
+}
+.step.visible{opacity:1;transform:translateY(0);pointer-events:auto}
+.step.active{border-color:rgba(129,140,248,.35)}
+
+.step-head{
+  display:flex;align-items:center;gap:12px;
+  padding:14px 18px;border-bottom:1px solid var(--faint);
+}
+.step-num{
+  width:24px;height:24px;border-radius:50%;
+  border:1px solid var(--border);
+  font-family:var(--mono);font-size:10px;font-weight:600;
+  display:flex;align-items:center;justify-content:center;
+  color:var(--muted);flex-shrink:0;
+  transition:all .3s;
+}
+.step.active .step-num{border-color:var(--accent);color:var(--accent);background:rgba(129,140,248,.1)}
+.step.done .step-num{border-color:var(--LZ);color:var(--LZ);background:rgba(74,222,128,.08)}
+.step-title{font-size:13px;font-weight:500;letter-spacing:.01em}
+.step-sub{margin-left:auto;font-family:var(--mono);font-size:10px;color:var(--muted)}
+
+.step-body{padding:18px}
+
+/* ── UPLOAD ── */
+.upload-zone{
+  border:1.5px dashed var(--border);border-radius:8px;
+  padding:32px;text-align:center;cursor:pointer;
+  transition:all .2s;
+}
+.upload-zone:hover,.upload-zone.drag{border-color:var(--accent);background:rgba(129,140,248,.04)}
+.upload-icon{font-size:28px;margin-bottom:10px;opacity:.5}
+.upload-label{font-size:13px;color:var(--muted);line-height:1.7}
+.upload-label strong{color:var(--text);font-weight:500}
+input[type=file]{display:none}
+
+/* ── WAVEFORM ── */
+#wfcanvas{width:100%;height:80px;display:block;border-radius:5px;background:rgba(0,0,0,.3);border:1px solid var(--faint)}
+
+/* ── FEATURE ROW ── */
+.feat-grid{display:flex;flex-direction:column;gap:14px;margin-top:4px}
+.feat-row{display:flex;flex-direction:column;gap:6px}
+.feat-header{display:flex;justify-content:space-between;align-items:baseline}
+.feat-name{font-family:var(--mono);font-size:11px;font-weight:600}
+.feat-val{font-family:var(--mono);font-size:13px;font-weight:600}
+.feat-bar-bg{height:4px;background:rgba(255,255,255,.06);border-radius:2px;overflow:hidden}
+.feat-bar{height:100%;border-radius:2px;width:0%;transition:width 1.2s cubic-bezier(.16,1,.3,1)}
+.feat-desc{font-size:11px;color:var(--muted);line-height:1.6}
+
+/* ── MAPPING TABLE ── */
+.map-table{width:100%;border-collapse:collapse;font-size:12px}
+.map-table th{font-family:var(--mono);font-size:9px;letter-spacing:.1em;text-transform:uppercase;
+  color:var(--muted);padding:6px 10px;text-align:left;border-bottom:1px solid var(--faint)}
+.map-table td{padding:10px 10px;border-bottom:1px solid var(--faint);vertical-align:top;line-height:1.5}
+.map-table tr:last-child td{border-bottom:none}
+.tag{display:inline-block;padding:2px 8px;border-radius:20px;font-family:var(--mono);font-size:10px;font-weight:600;border:1px solid}
+.tag-H{color:var(--H);border-color:rgba(192,132,252,.35);background:rgba(192,132,252,.06)}
+.tag-L{color:var(--LZ);border-color:rgba(74,222,128,.35);background:rgba(74,222,128,.06)}
+.tag-F{color:var(--FD);border-color:rgba(251,146,60,.35);background:rgba(251,146,60,.06)}
+.formula{font-family:var(--mono);font-size:11px;color:var(--accent);margin-top:4px;display:block}
+.computed{font-family:var(--mono);font-size:11px;color:var(--text);margin-top:2px;display:block}
+
+/* ── IFS CANVAS ── */
+#ifscanvas{width:100%;aspect-ratio:1;display:block;background:#060609;border-radius:8px}
+.ifs-note{font-size:11px;color:var(--muted);margin-top:10px;line-height:1.6;text-align:center;font-style:italic}
+
+/* ── COMPUTING SPINNER ── */
+.computing{display:flex;align-items:center;gap:8px;font-family:var(--mono);font-size:11px;color:var(--muted)}
+.spinner{width:12px;height:12px;border:1.5px solid var(--faint);border-top-color:var(--accent);
+  border-radius:50%;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ── BADGE ── */
+.done-badge{display:inline-flex;align-items:center;gap:5px;
+  padding:3px 10px;border-radius:20px;font-family:var(--mono);font-size:10px;
+  color:var(--LZ);border:1px solid rgba(74,222,128,.3);background:rgba(74,222,128,.06)}
+</style>
+</head>
+<body>
+
+<div class="title">
+  <h1><em>Entropic</em> Forms</h1>
+  <p>Upload any audio file. Watch it get decoded step by step — from raw waveform to information-theoretic features to a living fractal.</p>
+</div>
+
+<div class="steps" id="steps">
+
+  <!-- STEP 1: UPLOAD -->
+  <div class="step visible active" id="s1">
+    <div class="step-head">
+      <div class="step-num">1</div>
+      <div class="step-title">Upload Audio File</div>
+      <div class="step-sub">mp3 · wav · ogg · m4a</div>
+    </div>
+    <div class="step-body">
+      <div class="upload-zone" id="upload-zone" onclick="document.getElementById('file-input').click()"
+           ondragover="e=>{e.preventDefault();this.classList.add('drag')}"
+           ondragleave="this.classList.remove('drag')"
+           ondrop="handleDrop(event)">
+        <div class="upload-icon">🎵</div>
+        <div class="upload-label"><strong>Click to choose</strong> or drag a file here<br/>Any audio format works</div>
+      </div>
+      <input type="file" id="file-input" accept="audio/*" onchange="handleFile(this.files[0])"/>
+    </div>
+  </div>
+
+  <div class="connector" id="c1"></div>
+
+  <!-- STEP 2: WAVEFORM -->
+  <div class="step" id="s2">
+    <div class="step-head">
+      <div class="step-num">2</div>
+      <div class="step-title">Decode → Waveform</div>
+      <div class="step-sub" id="s2-sub">—</div>
+    </div>
+    <div class="step-body">
+      <canvas id="wfcanvas"></canvas>
+      <div style="margin-top:10px;font-size:11px;color:var(--muted);line-height:1.6">
+        Audio decoded to PCM samples. We take a <strong style="color:var(--text)">2-second window</strong> from the middle of the file for feature extraction — long enough to capture structure, short enough to be representative.
+      </div>
+    </div>
+  </div>
+
+  <div class="connector" id="c2"></div>
+
+  <!-- STEP 3: FEATURES -->
+  <div class="step" id="s3">
+    <div class="step-head">
+      <div class="step-num">3</div>
+      <div class="step-title">Extract Information Features</div>
+      <div class="step-sub" id="s3-sub">computing…</div>
+    </div>
+    <div class="step-body">
+      <div class="feat-grid">
+        <div class="feat-row">
+          <div class="feat-header">
+            <span class="feat-name" style="color:var(--H)">H — Shannon Entropy</span>
+            <span class="feat-val" id="h-val" style="color:var(--H)">—</span>
+          </div>
+          <div class="feat-bar-bg"><div class="feat-bar" id="h-bar" style="background:var(--H)"></div></div>
+          <div class="feat-desc">Uncertainty in the frequency spectrum. A pure sine tone → H ≈ 0 (all energy in one bin). White noise → H ≈ 1 (energy spread flat across all bins).</div>
+        </div>
+        <div class="feat-row">
+          <div class="feat-header">
+            <span class="feat-name" style="color:var(--LZ)">SF — Spectral Flatness</span>
+            <span class="feat-val" id="lz-val" style="color:var(--LZ)">—</span>
+          </div>
+          <div class="feat-bar-bg"><div class="feat-bar" id="lz-bar" style="background:var(--LZ)"></div></div>
+          <div class="feat-desc">Tonal vs noise-like quality. Pure sine → SF ≈ 0 (all energy in one bin). White noise → SF ≈ 1 (energy flat across spectrum). Also called Wiener entropy.</div>
+        </div>
+        <div class="feat-row">
+          <div class="feat-header">
+            <span class="feat-name" style="color:var(--FD)">FD — Higuchi Fractal Dimension</span>
+            <span class="feat-val" id="fd-val" style="color:var(--FD)">—</span>
+          </div>
+          <div class="feat-bar-bg"><div class="feat-bar" id="fd-bar" style="background:var(--FD)"></div></div>
+          <div class="feat-desc">Self-similarity of the waveform across timescales. Smooth signal → FD ≈ 1.0 (line-like). Irregular waveform → FD → 2.0 (plane-filling).</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="connector" id="c3"></div>
+
+  <!-- STEP 4: MAPPING -->
+  <div class="step" id="s4">
+    <div class="step-head">
+      <div class="step-num">4</div>
+      <div class="step-title">Map Features → IFS Parameters</div>
+      <div class="step-sub">Barnsley fern transform</div>
+    </div>
+    <div class="step-body">
+      <table class="map-table">
+        <thead>
+          <tr><th>Feature</th><th>IFS Parameter</th><th>Effect on Fractal</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><span class="tag tag-H">H</span><span class="formula" id="m-h-formula">—</span><span class="computed" id="m-h-computed"></span></td>
+            <td style="color:var(--muted)">Branch angle<br/>bend coefficient</td>
+            <td style="color:var(--muted)">Low H → upright fern.<br/>High H → fronds splay wide.</td>
+          </tr>
+          <tr>
+            <td><span class="tag tag-L">SF</span><span class="formula" id="m-lz-formula">—</span><span class="computed" id="m-lz-computed"></span></td>
+            <td style="color:var(--muted)">Main branch<br/>compression ratio</td>
+            <td style="color:var(--muted)">Tonal audio → tall tight fern.<br/>Noisy audio → short wide bush.</td>
+          </tr>
+          <tr>
+            <td><span class="tag tag-F">FD</span><span class="formula" id="m-fd-formula">—</span><span class="computed" id="m-fd-computed"></span></td>
+            <td style="color:var(--muted)">Frond probability<br/>weight</td>
+            <td style="color:var(--muted)">Low FD → sparse branches.<br/>High FD → dense foliage.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="connector" id="c4"></div>
+
+  <!-- STEP 5: FRACTAL -->
+  <div class="step" id="s5">
+    <div class="step-head">
+      <div class="step-num">5</div>
+      <div class="step-title">IFS Fractal — Iterated Function System</div>
+      <div class="step-sub" id="s5-sub"><div class="computing"><div class="spinner"></div>rendering…</div></div>
+    </div>
+    <div class="step-body">
+      <canvas id="ifscanvas"></canvas>
+      <div class="ifs-note" id="ifs-note">
+        Each point is generated by randomly applying one of four affine transforms, weighted by probability. 2,000,000 iterations. The shape that emerges is the unique attractor of this specific system — determined entirely by your audio's information geometry.
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ═══════════════════════ FEATURE EXTRACTION ══════════════════════════
+
+function shanH(freqData){
+  let tot=0; for(let i=0;i<freqData.length;i++) tot+=freqData[i];
+  if(tot<1) return 0;
+  let H=0;
+  for(let i=0;i<freqData.length;i++){
+    if(freqData[i]>0){ const p=freqData[i]/tot; H-=p*Math.log2(p); }
+  }
+  return H/Math.log2(freqData.length);
+}
+
+function spectralFlatness(freqData){
+  // Must work in LINEAR power domain — not Uint8/dB domain
+  // Convert Uint8 (0-255 dB scale) back to linear power first
+  const N=freqData.length;
+  const power=new Float64Array(N);
+  for(let i=0;i<N;i++){
+    // Uint8 maps dB: 0→-100dB, 255→0dB approximately
+    const db=(freqData[i]/255.0)*100.0 - 100.0;
+    power[i]=Math.pow(10, db/10) + 1e-10;
+  }
+  let logSum=0, linSum=0;
+  for(let i=0;i<N;i++){ logSum+=Math.log(power[i]); linSum+=power[i]; }
+  const geo=Math.exp(logSum/N);
+  const ari=linSum/N;
+  return Math.min(1, geo/ari);
+}
+
+function higFD(samples, km=6){
+  const d=samples; const N=d.length; const xs=[],ys=[];
+  for(let k=1;k<=km;k++){
+    let Lk=0;
+    for(let m=1;m<=k;m++){
+      let L=0; const cnt=Math.floor((N-m)/k); if(cnt<2) continue;
+      for(let i=1;i<cnt;i++) L+=Math.abs(d[m-1+i*k]-d[m-1+(i-1)*k]);
+      Lk+=L*(N-1)/(k*cnt*k);
+    }
+    xs.push(Math.log(1/k)); ys.push(Math.log(Math.max(Lk/k,1e-10)));
+  }
+  if(xs.length<2) return 1.5;
+  const n=xs.length, mx=xs.reduce((a,b)=>a+b)/n, my=ys.reduce((a,b)=>a+b)/n;
+  let num=0,den=0;
+  for(let i=0;i<n;i++){ num+=(xs[i]-mx)*(ys[i]-my); den+=(xs[i]-mx)**2; }
+  return Math.max(1,Math.min(2,den<1e-10?1.5:num/den));
+}
+
+// ═══════════════════════ WAVEFORM ════════════════════════════════════
+
+function drawWaveform(samples){
+  const canvas=document.getElementById('wfcanvas');
+  const ctx=canvas.getContext('2d');
+  canvas.width=canvas.offsetWidth*2; canvas.height=160;
+  ctx.scale(2,2);
+  const W=canvas.offsetWidth, H=80;
+  ctx.fillStyle='#060609'; ctx.fillRect(0,0,W,H);
+  // Centre line
+  ctx.strokeStyle='rgba(255,255,255,.05)'; ctx.lineWidth=1;
+  ctx.beginPath(); ctx.moveTo(0,H/2); ctx.lineTo(W,H/2); ctx.stroke();
+  // Waveform
+  const step=Math.max(1,Math.floor(samples.length/W));
+  ctx.strokeStyle='rgba(192,132,252,0.8)'; ctx.lineWidth=1.2;
+  ctx.beginPath();
+  for(let x=0;x<W;x++){
+    const v=samples[Math.min(x*step,samples.length-1)];
+    const y=(1-((v+1)/2))*H;
+    x===0?ctx.moveTo(x,y):ctx.lineTo(x,y);
+  }
+  ctx.stroke();
+}
+
+// ═══════════════════════ IFS RENDER ══════════════════════════════════
+
+function renderIFS(H, LZ, FD){
+  const canvas=document.getElementById('ifscanvas');
+  const ctx=canvas.getContext('2d');
+  const size=canvas.offsetWidth;
+  canvas.width=size; canvas.height=size;
+
+  ctx.fillStyle='#060609'; ctx.fillRect(0,0,size,size);
+
+  // Build transforms — wide parameter ranges for visual sensitivity
+  // H (Shannon): 0=pure tone, 1=noise → controls branch rotation/asymmetry
+  // LZ (Spectral Flatness): 0=tonal, 1=noise → controls compression/spread
+  // FD (Higuchi): 1=smooth, 2=rough → controls frond density weight
+
+  const angle  = H * 0.55;                         // 0 → 0.55 rad: upright to splayed
+  const sc     = 0.88 - LZ * 0.38;                 // 0.88 → 0.50: tall tight to squat
+  const ey     = 1.8  - LZ * 0.9;                  // 1.8 → 0.9: height compression
+  const bend_l = 0.20 + angle;                      // left frond bend
+  const bend_r = 0.20 + angle * 0.85;              // right frond bend (slightly less)
+  const fp     = 0.05 + (FD-1) * 0.22;             // 0.05 → 0.27: sparse to very dense
+  const twist  = H * 0.12;                          // adds asymmetric twist at high H
+
+  const T=[
+    // stem — barely changes
+    [0,      0,       0,        0.18,   0,    0,    0.01],
+    // main branch — SF controls compression
+    [sc,     twist,  -twist,    sc,     0,    ey,   Math.max(0.50, 0.88-LZ*0.22)],
+    // left frond — H + FD drive bend and weight
+    [0.22,  -bend_l,  bend_l*0.9, 0.24, 0,  1.6,   fp],
+    // right frond
+    [-0.18,  bend_r,  bend_r*0.9, 0.26, 0,  0.44,  fp],
+    // tip spray — only appears at high H+FD (voice, complex audio)
+    [0.10,  -0.25+H*0.3, 0.25-H*0.3, 0.12, 0, 1.9+LZ*0.5, Math.max(0.001, (H+LZ-0.8)*0.12)],
+  ];
+
+  const tot=T.reduce((s,t)=>s+t[6],0);
+  const cp=[]; let c=0;
+  for(const t of T){ c+=t[6]/tot; cp.push(c); }
+
+  // Scale to canvas
+  const scX=size/5.5, scY=size/11.5;
+  const offX=size/2, offY=size*0.985;
+
+  // Render in chunks to avoid blocking UI
+  let x=0,y=0,iter=0;
+  const TOTAL=2000000, CHUNK=80000;
+
+  const imageData=ctx.getImageData(0,0,size,size);
+  const px=imageData.data;
+
+  function chunk(){
+    const end=Math.min(iter+CHUNK, TOTAL);
+    for(;iter<end;iter++){
+      const r=Math.random();
+      let ti=0; for(let k=0;k<cp.length;k++){ if(r<=cp[k]){ti=k;break;} }
+      const t=T[ti];
+      const nx=t[0]*x+t[1]*y+t[4];
+      const ny=t[2]*x+t[3]*y+t[5];
+      x=nx; y=ny;
+      if(iter>20){
+        const pi=Math.round(x*scX+offX);
+        const pj=Math.round(offY-y*scY);
+        if(pi>=0&&pi<size&&pj>=0&&pj<size){
+          const idx=(pj*size+pi)*4;
+          const tv=Math.min(1,y/11.5);
+          // H shifts hue: tonal(low H)=blue-green, complex(high H)=gold-orange
+          // SF shifts saturation, FD shifts brightness
+          const rC=Math.round(5   + H*120 + LZ*30  + tv*20);
+          const gC=Math.round(100 + H*60  - LZ*20  + tv*130);
+          const bC=Math.round(80  - H*60  + tv*60  + (FD-1)*40);
+          if(px[idx+3]===0){
+            px[idx]=rC; px[idx+1]=gC; px[idx+2]=bC; px[idx+3]=255;
+          } else {
+            px[idx]  =Math.min(255,px[idx]  +Math.round(rC*0.3));
+            px[idx+1]=Math.min(255,px[idx+1]+Math.round(gC*0.3));
+            px[idx+2]=Math.min(255,px[idx+2]+Math.round(bC*0.3));
+          }
+        }
+      }
+    }
+    ctx.putImageData(imageData,0,0);
+    if(iter<TOTAL){
+      requestAnimationFrame(chunk);
+    } else {
+      // Done
+      document.getElementById('s5-sub').innerHTML='<span class="done-badge">✓ complete</span>';
+    }
+  }
+  requestAnimationFrame(chunk);
+}
+
+// ═══════════════════════ STEP REVEAL ═════════════════════════════════
+
+function show(stepId, connId){
+  if(connId) document.getElementById(connId).classList.add('visible');
+  const el=document.getElementById(stepId);
+  el.classList.add('visible');
+  setTimeout(()=>el.classList.add('active'),50);
+  el.scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+
+function markDone(stepId){
+  document.getElementById(stepId).classList.remove('active');
+  document.getElementById(stepId).classList.add('done');
+  // tick the step num
+  document.querySelector(`#${stepId} .step-num`).textContent='✓';
+}
+
+// ═══════════════════════ MAIN PIPELINE ═══════════════════════════════
+
+async function handleDrop(e){
+  e.preventDefault();
+  document.getElementById('upload-zone').classList.remove('drag');
+  const file=e.dataTransfer.files[0];
+  if(file) handleFile(file);
+}
+
+async function handleFile(file){
+  if(!file) return;
+
+  // Update upload step
+  document.getElementById('upload-zone').innerHTML=`
+    <div class="upload-icon">🎵</div>
+    <div class="upload-label"><strong>${file.name}</strong><br/>${(file.size/1024/1024).toFixed(2)} MB</div>
+  `;
+  markDone('s1');
+
+  // ── STEP 2: Decode ──
+  show('s2','c1');
+  document.getElementById('s2-sub').textContent='decoding…';
+
+  const arrayBuf=await file.arrayBuffer();
+  const audioCtx=new(window.AudioContext||window.webkitAudioContext)();
+
+  let audioBuf;
+  try{ audioBuf=await audioCtx.decodeAudioData(arrayBuf); }
+  catch(e){
+    document.getElementById('s2-sub').textContent='decode failed: '+e.message; return;
+  }
+
+  // Extract 2-second window from middle
+  const sr=audioBuf.sampleRate;
+  const winLen=Math.min(sr*2, audioBuf.length);
+  const start=Math.floor((audioBuf.length-winLen)/2);
+  const raw=audioBuf.getChannelData(0);
+  const window_=Array.from(raw.slice(start,start+winLen));
+
+  // Normalize to [-1,1]
+  const mx=Math.max(...window_.map(Math.abs))||1;
+  const samples=window_.map(v=>v/mx);
+
+  const dur=audioBuf.duration.toFixed(1);
+  document.getElementById('s2-sub').textContent=`${dur}s · ${sr}Hz · ${audioBuf.numberOfChannels}ch`;
+  drawWaveform(samples);
+  markDone('s2');
+
+  await delay(600);
+
+  // ── STEP 3: Features ──
+  show('s3','c2');
+
+  // FFT for Shannon H
+  const fftSize=1024;
+  const offCtx=new OfflineAudioContext(1, fftSize, sr);
+  const buf2=offCtx.createBuffer(1,fftSize,sr);
+  buf2.getChannelData(0).set(samples.slice(0,fftSize));
+  const src=offCtx.createBufferSource(); src.buffer=buf2;
+  const analyser=offCtx.createAnalyser(); analyser.fftSize=fftSize;
+  src.connect(analyser); analyser.connect(offCtx.destination);
+  src.start(0);
+  await offCtx.startRendering();
+  const freqData=new Uint8Array(analyser.frequencyBinCount);
+  analyser.getByteFrequencyData(freqData);
+
+  const H=shanH(freqData);
+  const LZ=spectralFlatness(freqData);
+  const FD=higFD(samples);
+
+  await delay(300);
+
+  // Animate bars
+  animateFeature('h',  H,           (H*100).toFixed(1)+'%',  H.toFixed(4));
+  await delay(400);
+  animateFeature('lz', LZ,          (LZ*100).toFixed(1)+'%', LZ.toFixed(4));
+  await delay(400);
+  animateFeature('fd', (FD-1),      ((FD-1)*100).toFixed(1)+'%', FD.toFixed(4));
+
+  document.getElementById('s3-sub').innerHTML='<span class="done-badge">✓ extracted</span>';
+  markDone('s3');
+
+  await delay(800);
+
+  // ── STEP 4: Mapping ──
+  show('s4','c3');
+
+  const sc_v   =(0.88-LZ*0.38).toFixed(3);
+  const bend_v =(0.20+H*0.55).toFixed(3);
+  const fp_v   =(0.05+(FD-1)*0.22).toFixed(3);
+
+  setTimeout(()=>{
+    document.getElementById('m-h-formula').textContent  =`angle = H × 0.55`;
+    document.getElementById('m-h-computed').textContent =`→ bend = ${bend_v} rad`;
+    document.getElementById('m-lz-formula').textContent =`sc = 0.88 − SF × 0.38`;
+    document.getElementById('m-lz-computed').textContent=`→ sc = ${sc_v}`;
+    document.getElementById('m-fd-formula').textContent =`fp = 0.05 + (FD−1) × 0.22`;
+    document.getElementById('m-fd-computed').textContent=`→ fp = ${fp_v}`;
+    markDone('s4');
+  },300);
+
+  await delay(1200);
+
+  // ── STEP 5: Fractal ──
+  show('s5','c4');
+  await delay(200);
+  renderIFS(H, LZ, FD);
+}
+
+function animateFeature(id, norm, pct, label){
+  document.getElementById(`${id}-bar`).style.width=pct;
+  document.getElementById(`${id}-val`).textContent=label;
+}
+
+function delay(ms){ return new Promise(r=>setTimeout(r,ms)); }
+</script>
+</body>
+</html>
